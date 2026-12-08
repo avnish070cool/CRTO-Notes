@@ -1,0 +1,199 @@
+Active Directory LDAP:
+
+Rights and Privileges in AD:
+----------------------------
+
+  Group Name                                      Its Description
+--------------                                -------------------------
+
+1. Server Operators                    -> Members can modify services, access SMB shares, and backup files.
+2. Backup Operators                    -> Members are allowed to log onto DCs locally and should be considered Domain Admins. They can make shadow copies of the SAM/NTDS database, read the registry remotely, and access the file system on the DC via SMB. This group is sometimes added to the local Backup Operators group on non-DCs.
+3. Print Operators                     -> Members are allowed to logon to DCs locally and "trick" Windows into loading a malicious driver.
+4. Hyper-V Administrators              -> If there are virtual DCs, any virtualization admins, such as members of Hyper-V Administrators, should be considered Domain Admins.
+5. Account Operators                   -> Members can modify non-protected accounts and groups in the domain.
+6. Remote Management Users             -> Members are allowed to logon to DCs with PSRemoting (This group is sometimes added to the local remote management group on non-DCs).
+7. Group Policy Creator Owners         -> Members can create new GPOs but would need to be delegated additional permissions to link GPOs to a container such as a domain or OU.
+8. Schema Admins                       -> Members can modify the Active Directory schema structure and can backdoor any to-be-created Group/GPO by adding a compromised account to the default object ACL.
+9. DNS Admins                          ->Members have the ability to load a DLL on a DC but do not have the necessary permissions to restart the DNS server. They can load a malicious DLL and wait for a reboot as a persistence mechanism. Loading a DLL will often result in the service crashing. A more reliable way to exploit this group is to create a WPAD record.
+
+
+Enumeration Of the Groups:
+--------------------------
+Members of "Schema Admins":
+
+PS C:\htb> Get-ADGroup -Identity "Schema Admins" -Properties *
+
+
+adminCount                      : 1
+CanonicalName                   : INLANEFREIGHT.LOCAL/Users/Schema Admins
+CN                              : Schema Admins
+Created                         : 7/26/2020 4:14:37 PM
+createTimeStamp                 : 7/26/2020 4:14:37 PM
+Deleted                         :
+Description                     : Designated administrators of the schema
+DisplayName                     :
+DistinguishedName               : CN=Schema Admins,CN=Users,DC=INLANEFREIGHT,DC=LOCAL
+dSCorePropagationData           : {7/29/2020 11:52:30 PM, 7/29/2020 11:09:16 PM, 7/27/2020 9:45:00 PM, 7/27/2020
+                                  9:34:13 PM...}
+GroupCategory                   : Security
+GroupScope                      : Universal
+groupType                       : -2147483640
+HomePage                        :
+instanceType                    : 4
+isCriticalSystemObject          : True
+isDeleted                       :
+LastKnownParent                 :
+ManagedBy                       :
+member                          : {CN=Jenna Smith,OU=Server Team,OU=IT,OU=Employees,DC=INLANEFREIGHT,DC=LOCAL,
+                                  CN=Administrator,CN=Users,DC=INLANEFREIGHT,DC=LOCAL}
+MemberOf                        : {CN=Denied RODC Password Replication Group,CN=Users,DC=INLANEFREIGHT,DC=LOCAL}
+Members                         : {CN=Jenna Smith,OU=Server Team,OU=IT,OU=Employees,DC=INLANEFREIGHT,DC=LOCAL,
+                                  CN=Administrator,CN=Users,DC=INLANEFREIGHT,DC=LOCAL}
+Modified                        : 7/30/2020 2:04:05 PM
+modifyTimeStamp                 : 7/30/2020 2:04:05 PM
+Name                            : Schema Admins
+nTSecurityDescriptor            : System.DirectoryServices.ActiveDirectorySecurity
+ObjectCategory                  : CN=Group,CN=Schema,CN=Configuration,DC=INLANEFREIGHT,DC=LOCAL
+ObjectClass                     : group
+ObjectGUID                      : 36eef5cb-92b1-47d2-a25d-b9d73783ed1e
+objectSid                       : S-1-5-21-2974783224-3764228556-2640795941-518
+ProtectedFromAccidentalDeletion : False
+SamAccountName                  : Schema Admins
+sAMAccountType                  : 268435456
+sDRightsEffective               : 15
+SID                             : S-1-5-21-2974783224-3764228556-2640795941-518
+SIDHistory                      : {}
+uSNChanged                      : 66825
+uSNCreated                      : 12336
+whenChanged                     : 7/30/2020 2:04:05 PM
+whenCreated                     : 7/26/2020 4:14:37 PM
+
+----------------------------------------------------------------------------------------------------------------
+The Power of NT AUTHORITY\SYSTEM:
+
+There are several ways to gain SYSTEM-level access on a host, including but not limited to:
+
+1.Remote Windows exploits such as EternalBlue or BlueKeep.
+2.Abusing a service running in the context of the SYSTEM account.
+3.Abusing SeImpersonate privileges using RottenPotatoNG against older Windows systems, Juicy Potato, or PrintSpoofer if targeting Windows 10/Windows Server 2019.
+4.Local privilege escalation flaws in Windows operating systems such as the Windows 10 Task Scheduler 0day.
+5.PsExec with the -s flag
+
+By gaining SYSTEM-level access on a domain-joined host, we will be able to:
+
+1.Enumerate the domain and gather data such as information about domain users and groups, local administrator access, domain trusts, ACLs, user and computer properties, etc., using BloodHound, and PowerView/SharpView.
+2.Perform Kerberoasting / ASREPRoasting attacks.
+3.Run tools such as Inveigh to gather Net-NTLM-v2 hashes or perform relay attacks.
+4.Perform token impersonation to hijack a privileged domain user account.
+5.Carry out ACL attacks.
+
+LDAP OverView:
+--------------
+
+LDAP Query - User Related Search:
+
+PS C:\htb> Get-ADObject -LDAPFilter '(objectClass=group)' | select name
+
+LDAP Query - Detailed Search:
+PS C:\htb> Get-ADObject -LDAPFilter '(&(objectCategory=person)(objectClass=user)(userAccountControl:1.2.840.113556.1.4.803:=2))' -Properties * | select samaccountname,useraccountcontrol
+
+Active Directory Search Filters:
+
+PowerShell - Filter Installed Software:
+
+PS C:\htb> get-ciminstance win32_product | fl
+
+IdentifyingNumber : {7FED75A1-600C-394B-8376-712E2A8861F2}
+Name              : Microsoft Visual C++ 2017 x86 Additional Runtime - 14.12.25810
+Vendor            : Microsoft Corporation
+Version           : 14.12.25810
+Caption           : Microsoft Visual C++ 2017 x86 Additional Runtime - 14.12.25810
+
+IdentifyingNumber : {748D3A12-9B82-4B08-A0FF-CFDE83612E87}
+Name              : VMware Tools
+Vendor            : VMware, Inc.
+Version           : 10.3.2.9925305
+Caption           : VMware Tools
+
+IdentifyingNumber : {EA8CB806-C109-4700-96B4-F1F268E5036C}
+Name              : Local Administrator Password Solution
+Vendor            : Microsoft Corporation
+Version           : 6.2.0.0
+Caption           : Local Administrator Password Solution
+
+IdentifyingNumber : {2CD849A7-86A1-34A6-B8F9-D72F5B21A9AE}
+Name              : Microsoft Visual C++ 2017 x64 Additional Runtime - 14.12.25810
+Vendor            : Microsoft Corporation
+Version           : 14.12.25810
+Caption           : Microsoft Visual C++ 2017 x64 Additional Runtime - 14.12.25810
+
+
+PowerShell - Filter Out Microsoft Software:
+
+PS C:\htb> get-ciminstance win32_product -Filter "NOT Vendor like '%Microsoft%'" | fl
+IdentifyingNumber : {748D3A12-9B82-4B08-A0FF-CFDE83612E87}
+Name              : VMware Tools
+Vendor            : VMware, Inc.
+Version           : 10.3.2.9925305
+Caption           : VMware Tools
+
+PowerShell - Filter For SQL:
+
+PS C:\htb> Get-ADComputer  -Filter "DNSHostName -like 'SQL*'"
+
+DistinguishedName : CN=SQL01,OU=SQL Servers,OU=Servers,DC=INLANEFREIGHT,DC=LOCAL
+DNSHostName       : SQL01.INLANEFREIGHT.LOCAL
+Enabled           : True
+Name              : SQL01
+ObjectClass       : computer
+ObjectGUID        : 42cc9264-1655-4bfa-b5f9-21101afb33d0
+SamAccountName    : SQL01$
+SID               : S-1-5-21-2974783224-3764228556-2640795941-1104
+UserPrincipalName :
+
+
+PowerShell - Filter Administrative Groups:
+
+PS C:\htb> Get-ADGroup -Filter "adminCount -eq 1" | select Name
+
+Name
+----
+Administrators
+Print Operators
+Backup Operators
+Replicator
+Domain Controllers
+
+PowerShell - Filter Administrative Users:
+
+PS C:\htb> Get-ADUser -Filter {adminCount -eq '1' -and DoesNotRequirePreAuth -eq 'True'}
+DistinguishedName : CN=Jenna Smith,OU=Server Team,OU=IT,OU=Employees,DC=INLANEFREIGHT,DC=LOCAL
+GivenName         : jenna
+Name              : Jenna Smith
+ObjectClass       : user
+ObjectGUID        : ea3c930f-aa8e-4fdc-987c-4a9ee1a75409
+SamAccountName    : jenna.smith
+SID               : S-1-5-21-2974783224-3764228556-2640795941-1999
+Surname           : smith
+UserPrincipalName : jenna.smith@inlanefreight
+
+PowerShell - Find Administrative Users with the ServicePrincipalName:
+
+PS C:\htb> Get-ADUser -Filter "adminCount -eq '1'" -Properties * | where servicePrincipalName -ne $null | select SamAccountName,MemberOf,ServicePrincipalName | fl
+
+SamAccountName       : krbtgt
+MemberOf             : {CN=Denied RODC Password Replication Group,CN=Users,DC=INLANEFREIGHT,DC=LOCAL}
+ServicePrincipalName : {kadmin/changepw}
+
+SamAccountName       : sqlqa
+MemberOf             : {CN=Domain Admins,CN=Users,DC=INLANEFREIGHT,DC=LOCAL}
+ServicePrincipalName : {MSSQL_svc_qa/inlanefreight.local:1443}
+
+
+
+
+
+
+
+
+
