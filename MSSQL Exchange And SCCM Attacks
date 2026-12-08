@@ -1,0 +1,33 @@
+MSSQL Exchange And SCCM Attacks:
+--------------------------------
+
+Impacket MSSQLClient:
+
+Command: 
+
+Steps:1
+impacket-mssqlclient ws_dev:4X6cuvDLNer7nwYN5LBZ@10.10.15.129
+
+SQL (ws_dev  guest@master)> SELECT SYSTEM_USER;
+
+Steps:2
+We can enumerate logins as well as their server-level roles with the following T-SQL query (source):
+
+SELECT r.name, r.type_desc, r.is_disabled, sl.sysadmin, sl.securityadmin, sl.serveradmin, sl.setupadmin, sl.processadmin, sl.diskadmin, sl.dbcreator, sl.bulkadmin FROM master.sys.server_principals r LEFT JOIN master.sys.syslogins sl ON sl.sid = r.sid WHERE r.type IN ('S','E','X','U','G');
+
+Steps:3
+Enumerating Databases:
+To enumerate databases, which principals own them, and whether they are marked as trustworthy, we can use the following T-SQL query. Why the last two columns are important is something we will cover in the next section.
+
+```SELECT a.name AS 'database', b.name AS 'owner', is_trustworthy_on
+FROM sys.databases a
+JOIN sys.server_principals b ON a.owner_sid = b.sid;
+```
+Steps:4
+Enumerating (Database) Users
+
+USE webshop;
+EXECUTE sp_helpuser;
+
+
+
